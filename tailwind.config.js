@@ -1,0 +1,1 @@
+export default { content: ['./resources/**/*.blade.php','./resources/**/*.js'], theme: { extend: { colors: { navy:'#12284c', ink:'#182e4b', mist:'#f3f6fa' }, fontFamily: { sans:['Inter','Segoe UI','Arial','sans-serif'] } } }, plugins: [] };
