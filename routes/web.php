@@ -21,6 +21,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/permintaan/{entry}/koreksi', [AdminController::class, 'edit'])->name('admin.edit');
     Route::put('/admin/permintaan/{entry}', [AdminController::class, 'update'])->name('admin.update');
     Route::patch('/admin/permintaan/{entry}/status', [AdminController::class, 'status'])->name('admin.status');
+    Route::put('/admin/permintaan/{entry}/pengadaan', [\App\Http\Controllers\ProcurementController::class, 'save'])->name('admin.procurement.save');
+    Route::post('/admin/permintaan/{entry}/pengadaan/excel', [\App\Http\Controllers\ProcurementController::class, 'workbook'])->name('admin.procurement.workbook');
+    Route::post('/admin/permintaan/{entry}/pengadaan/draft', [\App\Http\Controllers\ProcurementController::class, 'draft'])->name('admin.procurement.draft');
+    Route::get('/admin/permintaan/{entry}/pengadaan/pdf', [\App\Http\Controllers\ProcurementController::class, 'pdf'])->name('admin.procurement.pdf');
     Route::post('/admin/revisi/{revision}/retry', [AdminController::class, 'retry'])->name('admin.retry');
     Route::get('/admin/revisi/{revision}/file/{file}', [AdminController::class, 'download'])->name('admin.download');
     Route::get('/admin/revisi/{revision}/email', [AdminController::class, 'emailPreview'])->name('admin.email-preview');

@@ -71,4 +71,19 @@ class GoogleService
     {
         return Http::withToken($this->token('drive'))->get('https://www.googleapis.com/drive/v3/files/generateIds', ['count' => 1, 'space' => 'drive'])->throw()->json('ids.0');
     }
+
+    public function download(string $fileId): string
+    {
+        return Http::withToken($this->token('drive'))->timeout(45)
+            ->get('https://www.googleapis.com/drive/v3/files/'.rawurlencode($fileId), ['alt' => 'media'])
+            ->throw()->body();
+    }
+
+    public function replaceWorkbook(string $fileId, string $contents): void
+    {
+        Http::withToken($this->token('drive'))->timeout(45)
+            ->withBody($contents, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->patch('https://www.googleapis.com/upload/drive/v3/files/'.rawurlencode($fileId).'?uploadType=media')
+            ->throw();
+    }
 }

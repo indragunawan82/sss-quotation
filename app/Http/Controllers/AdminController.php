@@ -45,7 +45,28 @@ class AdminController extends Controller
 
     public function status(Request $request, PartRequest $entry)
     {
-        $entry->update($request->validate(['status' => 'required|in:Baru,Diproses,Selesai']));
+        $data = $request->validate(['status' => 'required|in:Baru,Diproses,Selesai']);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($entry, $data) {
+            $current = PartRequest::lockForUpdate()->findOrFail($entry->id);
+            if ($current->status !== 'Baru' && $data['status'] === 'Baru') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'status' => 'Permintaan yang sudah diproses tidak dapat dikembalikan ke Baru.',
+                ]);
+            }
+            if ($current->status !== $data['status']) {
+                $current->update($data);
+                if ($data['status'] === 'Diproses') {
+                    foreach ($current->items()->get() as $item) {
+                        $item->update([
+                            'procurement_name' => $item->procurement_name ?? $item->unit_name,
+                            'procurement_type' => $item->procurement_type ?? $item->unit_type,
+                            'procurement_qty' => $item->procurement_qty ?? $item->qty,
+                        ]);
+                    }
+                    \App\Jobs\StartProcurement::dispatch($current->id)->onConnection('database');
+                }
+            }
+        });
 
         return back()->with('notice', 'Status diperbarui.');
     }

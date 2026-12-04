@@ -26,3 +26,4 @@ yarn-error.log
 
 /.runtime
 /database/*.sqlite*
+/client_secret_*.json

@@ -35,7 +35,7 @@ class PartRequestTest extends TestCase
 
     public function test_home_and_form_render_and_admin_is_private(): void
     {
-        $this->get('/')->assertOk()->assertSee('Part yang tepat.');
+        $this->get('/')->assertOk()->assertSee('Permintaan Spare Part');
         $this->get('/permintaan/baru')->assertOk()->assertSee('Buat permintaan part');
         $this->get('/admin')->assertRedirect('/login');
     }

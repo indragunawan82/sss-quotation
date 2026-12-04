@@ -9,5 +9,9 @@ try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 });
   await page.goto(pathToFileURL(input).href);
   await page.evaluate(() => Promise.all(Array.from(document.images).map(img => img.decode())));
-  await page.screenshot({ path: output, type: 'jpeg', quality: 68, fullPage: true });
+  if (output.endsWith('.pdf')) {
+    await page.pdf({ path: output, format: 'A4', printBackground: true, preferCSSPageSize: true });
+  } else {
+    await page.screenshot({ path: output, type: 'jpeg', quality: 68, fullPage: true });
+  }
 } finally { await browser.close(); }

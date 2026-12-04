@@ -11,7 +11,16 @@ class GoogleController extends Controller
 {
     public function connect(string $purpose)
     {
-        abort_unless(in_array($purpose, ['mail', 'drive']), 404);
+        abort_unless(in_array($purpose, ['mail', 'drive', 'draft']), 404);
+        $email = $this->account($purpose);
+        if (! $email) {
+            return back()->with('notice', 'Atur SSS_DRAFT_EMAIL untuk akun penyimpan draft Gmail.');
+        }
+        $scope = match ($purpose) {
+            'mail' => 'https://www.googleapis.com/auth/gmail.send',
+            'drive' => 'https://www.googleapis.com/auth/drive.file',
+            'draft' => 'https://www.googleapis.com/auth/gmail.compose',
+        };
         if (! config('sss.google_client_id') || ! config('sss.google_client_secret')) {
             return back()->with('notice', 'Isi GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET di .env terlebih dahulu.');
         }
@@ -20,9 +29,9 @@ class GoogleController extends Controller
 
         return redirect()->away('https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query([
             'client_id' => config('sss.google_client_id'), 'redirect_uri' => route('google.callback'), 'response_type' => 'code',
-            'scope' => 'openid email '.($purpose === 'mail' ? 'https://www.googleapis.com/auth/gmail.send' : 'https://www.googleapis.com/auth/drive.file'),
+            'scope' => 'openid email '.$scope,
             'access_type' => 'offline', 'prompt' => 'consent', 'state' => $state,
-            'login_hint' => $purpose === 'mail' ? config('sss.sender') : config('sss.drive_email'),
+            'login_hint' => $email,
         ]));
     }
 
@@ -30,7 +39,7 @@ class GoogleController extends Controller
     {
         $state = session()->pull('google_state');
         $purpose = session()->pull('google_purpose');
-        abort_unless($state && hash_equals($state, (string) $request->state) && in_array($purpose, ['mail', 'drive']), 403);
+        abort_unless($state && hash_equals($state, (string) $request->state) && in_array($purpose, ['mail', 'drive', 'draft']), 403);
         if ($request->error || ! $request->code) {
             return redirect()->route('admin.index')->with('notice', 'Koneksi Google dibatalkan.');
         }
@@ -39,7 +48,7 @@ class GoogleController extends Controller
             'code' => $request->code, 'redirect_uri' => route('google.callback'), 'grant_type' => 'authorization_code',
         ])->throw()->json();
         $profile = Http::withToken($tokens['access_token'])->get('https://openidconnect.googleapis.com/v1/userinfo')->throw()->json();
-        $expected = $purpose === 'mail' ? config('sss.sender') : config('sss.drive_email');
+        $expected = strtolower((string) $this->account($purpose));
         if (strtolower($profile['email'] ?? '') !== $expected || empty($profile['email_verified'])) {
             return redirect()->route('admin.index')->with('notice', 'Gunakan akun Google '.$expected.'.');
         }
@@ -49,5 +58,14 @@ class GoogleController extends Controller
         GoogleConnection::updateOrCreate(['purpose' => $purpose], ['email' => $expected, 'refresh_token' => $tokens['refresh_token']]);
 
         return redirect()->route('admin.index')->with('notice', 'Akun '.$expected.' berhasil terhubung.');
+    }
+
+    private function account(string $purpose): ?string
+    {
+        return match ($purpose) {
+            'mail' => config('sss.sender'),
+            'drive' => config('sss.drive_email'),
+            'draft' => config('sss.draft_email'),
+        };
     }
 }

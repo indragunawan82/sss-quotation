@@ -79,8 +79,15 @@ class DeliverRequest implements ShouldQueue
                     $request->update(['drive_file_id' => $google->reserveFileId()]);
                 }
                 $name = str_replace('/', '-', $request->reference).' - '.preg_replace('/[^\pL\pN ._-]/u', '_', $revision->snapshot['company']).'.xlsx';
-                $google->upload(Storage::path($revision->directory().'/request.xlsx'), $name, $request->drive_file_id);
+                if ($request->quote_price_hash) {
+                    app(\App\Services\ProcurementWorkbook::class)->sync($request, $google, archiving: $revision);
+                } else {
+                    $google->upload(Storage::path($revision->directory().'/request.xlsx'), $name, $request->drive_file_id);
+                }
                 $delivery->update(['drive_status' => 'sent', 'error' => null]);
+                if ($request->status === 'Diproses' && ! $request->quote_price_hash) {
+                    StartProcurement::dispatch($request->id)->onConnection('database');
+                }
             }
         } catch (\Throwable $e) {
             $delivery->update(['error' => mb_substr($e->getMessage(), 0, 1500)]);

@@ -33,7 +33,7 @@ class WorkflowTest extends TestCase
         ]);
     }
 
-    public function test_status_changes_do_not_create_revisions_or_delivery_jobs(): void
+    public function test_processing_queues_preparation_without_creating_a_revision(): void
     {
         $entry = $this->entry();
         Bus::fake();
@@ -43,9 +43,15 @@ class WorkflowTest extends TestCase
             $this->assertSame($status, $entry->fresh()->status);
         }
         $this->patch(route('admin.status', $entry), ['status' => 'Invalid'])->assertSessionHasErrors('status');
+        $this->patch(route('admin.status', $entry), ['status' => 'Baru'])->assertSessionHasErrors('status');
         $this->assertSame('Selesai', $entry->fresh()->status);
         $this->assertSame(1, $entry->revisions()->count());
-        Bus::assertNothingDispatched();
+        Bus::assertNotDispatched(DeliverRequest::class);
+        Bus::assertDispatchedTimes(\App\Jobs\StartProcurement::class, 1);
+        $item = $entry->items()->firstOrFail();
+        $this->assertSame($item->unit_name, $item->procurement_name);
+        $this->assertSame($item->unit_type, $item->procurement_type);
+        $this->assertSame($item->qty, $item->procurement_qty);
     }
 
     public function test_admin_search_and_status_filter_work_together(): void
@@ -60,6 +66,131 @@ class WorkflowTest extends TestCase
             ->assertDontSee('PT Workflow Pending')->assertDontSee('PT Other');
         $this->get(route('admin.index', ['q' => $selected->reference]))
             ->assertOk()->assertSee('PT Workflow Selected')->assertDontSee('PT Other');
+    }
+
+    public function test_procurement_saves_vendor_and_adjustments_without_changing_the_customer_request(): void
+    {
+        $entry = $this->entry();
+        $entry->update(['status' => 'Diproses']);
+        $item = $entry->items()->firstOrFail();
+        $this->actingAs(User::factory()->create());
+        $this->put(route('admin.procurement.save', $entry), [
+            'expected_revision' => 0,
+            'vendor_name' => 'Vendor QA',
+            'vendor_email' => 'vendor@example.com',
+            'items' => [$item->id => [
+                'procurement_name' => 'Seal Kit',
+                'procurement_type' => 'C1-RFQ',
+                'procurement_qty' => 3,
+                'customer_unit_price' => '850000.00',
+            ]],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('vendor@example.com', $entry->fresh()->vendor_email);
+        $this->assertSame('Crane', $item->fresh()->unit_name);
+        $this->assertSame('QA-001', $item->fresh()->unit_type);
+        $this->assertSame(2, $item->fresh()->qty);
+        $this->assertSame('Seal Kit', $item->fresh()->procurement_name);
+        $this->assertSame('C1-RFQ', $item->fresh()->procurement_type);
+        $this->assertSame(3, $item->fresh()->procurement_qty);
+        $this->get(route('admin.show', $entry))->assertOk()->assertSee('Persiapan Pengadaan')->assertSee('Vendor QA');
+    }
+
+    public function test_procurement_workbook_imports_prices_and_protects_unsynced_changes(): void
+    {
+        $entry = $this->entry();
+        $entry->update(['status' => 'Diproses', 'drive_file_id' => 'drive-qa']);
+        $item = $entry->items()->firstOrFail();
+        $item->update(['procurement_name' => 'Seal Kit', 'procurement_type' => 'C1-RFQ', 'procurement_qty' => 3, 'customer_unit_price' => 125]);
+        $revision = $entry->revisions()->firstOrFail();
+        $revision->delivery->update(['drive_status' => 'sent']);
+        Storage::makeDirectory($revision->directory());
+        $base = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+        $base->getActiveSheet()->setTitle('Required Part List');
+        $path = Storage::path($revision->directory().'/request.xlsx');
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($base))->save($path);
+        $remote = file_get_contents($path);
+        $google = $this->mock(\App\Services\GoogleService::class);
+        $google->shouldReceive('download')->with('drive-qa')->andReturnUsing(function () use (&$remote) {
+            return $remote;
+        });
+        $google->shouldReceive('replaceWorkbook')->once()->andReturnUsing(function ($id, $contents) use (&$remote) {
+            $remote = $contents;
+        });
+        $service = app(\App\Services\ProcurementWorkbook::class);
+        $service->sync($entry, $google);
+
+        Storage::put('remote.xlsx', $remote);
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load(Storage::path('remote.xlsx'));
+        $this->assertSame(['Rincian Harga Part', 'Required Part List', 'Penawaran IDR'], $book->getSheetNames());
+        $quote = $book->getSheetByName('Penawaran IDR');
+        $this->assertSame('Seal Kit', $quote->getCell('B6')->getValue());
+        $this->assertSame('C1-RFQ', $quote->getCell('F6')->getValue());
+        $this->assertEquals(375, $quote->getCell('E30')->getCalculatedValue());
+        $book->getSheetByName('Rincian Harga Part')->setCellValue('D6', 245.5);
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save(Storage::path('remote.xlsx'));
+        $remote = Storage::get('remote.xlsx');
+        try {
+            $service->sync($entry->fresh(), $google);
+            $this->fail('Publishing would overwrite a price edited in Drive.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertStringContainsString('Impor harga', $e->getMessage());
+        }
+        $service->sync($entry->fresh(), $google, true);
+        $this->assertEquals(245.5, $item->fresh()->customer_unit_price);
+    }
+
+    public function test_rfq_is_printable_and_customer_status_email_is_sent_once(): void
+    {
+        $entry = $this->entry();
+        $entry->update([
+            'status' => 'Diproses', 'vendor_name' => 'Vendor QA',
+            'vendor_email' => 'vendor@example.com', 'customer_email' => 'customer@example.com',
+        ]);
+        $pdf = app(\App\Services\VendorDraft::class)->pdf($entry);
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        $this->assertGreaterThan(1000, strlen($pdf));
+
+        $sender = $this->mock(\App\Services\EmailSender::class);
+        $sender->shouldReceive('send')->once()->withArgs(fn ($email, $google) =>
+            $email->getTo()[0]->getAddress() === 'customer@example.com' &&
+            str_contains($email->getHtmlBody(), 'sedang kami proses')
+        )->andReturn('message-qa');
+        $workbook = $this->mock(\App\Services\ProcurementWorkbook::class);
+        $workbook->shouldReceive('sync')->twice();
+        $job = new \App\Jobs\StartProcurement($entry->id);
+        $google = app(\App\Services\GoogleService::class);
+        $job->handle($workbook, $sender, $google);
+        $job->handle($workbook, $sender, $google);
+        $this->assertSame('sent', $entry->fresh()->processing_mail_status);
+    }
+
+    public function test_vendor_draft_attaches_pdf_and_updates_the_same_gmail_draft(): void
+    {
+        $entry = $this->entry();
+        $entry->update([
+            'status' => 'Diproses', 'vendor_name' => 'Vendor QA', 'vendor_email' => 'vendor@example.com',
+        ]);
+        config(['sss.draft_email' => 'drafts@example.com']);
+        \App\Models\GoogleConnection::create([
+            'purpose' => 'draft', 'email' => 'drafts@example.com', 'refresh_token' => 'fake-token',
+        ]);
+        $google = $this->mock(\App\Services\GoogleService::class);
+        $google->shouldReceive('token')->with('draft')->twice()->andReturn('fake-access');
+        $http = \Illuminate\Support\Facades\Http::class;
+        $url = 'https://gmail.googleapis.com/gmail/v1/users/me/drafts';
+        $http::preventStrayRequests();
+        $http::fake([$url => $http::response(['id' => 'draft-qa']), $url.'/draft-qa' => $http::response(['id' => 'draft-qa'])]);
+        $service = app(\App\Services\VendorDraft::class);
+        $service->save($entry, $google);
+        $entry->update(['vendor_email' => 'vendor-updated@example.com']);
+        $service->save($entry, $google);
+
+        $this->assertSame('draft-qa', $entry->fresh()->vendor_draft_id);
+        $http::assertSent(fn ($request) => $request->method() === 'POST' && $request->url() === $url &&
+            str_contains(base64_decode(strtr($request['message']['raw'], '-_', '+/')), 'application/pdf'));
+        $http::assertSent(fn ($request) => $request->method() === 'PUT' && $request->url() === $url.'/draft-qa' &&
+            str_contains(base64_decode(strtr($request['message']['raw'], '-_', '+/')), 'To: vendor-updated@example.com'));
+        $http::assertSentCount(2);
     }
 
     public function test_uncertain_email_requires_explicit_resolution_before_retry(): void

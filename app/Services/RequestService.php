@@ -40,7 +40,7 @@ class RequestService
                     $request = new PartRequest(['revision' => 0, 'uuid' => (string) Str::uuid(), 'submission_key' => $data['submission_key'], 'reference' => sprintf('%03d/SSS-SRV/%s/%s', $number, $roman, now()->year)]);
                 }
                 $oldItems = $request->exists ? $request->items()->with('photos')->get()->keyBy('id') : collect();
-                $request->fill(collect($data)->only(['company', 'pic', 'address', 'request_date'])->all());
+                $request->fill(collect($data)->only(['company', 'pic', 'address', 'request_date', 'customer_email'])->all());
                 // Keep legacy header columns populated for older records and integrations.
                 $request->unit_name = $data['items'][0]['unit_name'];
                 $request->unit_type = $data['items'][0]['unit_type'];
@@ -53,6 +53,11 @@ class RequestService
                         'position' => $position + 1,
                         'part_id' => $old?->part_id ?? '',
                         'part_name' => $old?->part_name ?? '',
+                        'procurement_name' => $old?->procurement_name,
+                        'procurement_type' => $old?->procurement_type,
+                        'procurement_qty' => $old?->procurement_qty,
+                        'customer_unit_price' => $old?->customer_unit_price,
+                        'quote_line_id' => $old?->quote_line_id ?? $old?->id,
                     ]);
                     for ($slot = 1; $slot <= 2; $slot++) {
                         $upload = $row['photo'.$slot] ?? null;

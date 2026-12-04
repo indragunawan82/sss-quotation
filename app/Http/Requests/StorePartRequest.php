@@ -18,6 +18,7 @@ class StorePartRequest extends FormRequest
             'expected_revision' => 'sometimes|required|integer|min:0',
             'company' => ['required', 'string', 'max:200', 'not_regex:/[\r\n]/'], 'pic' => 'required|string|max:200',
             'address' => 'required|string|max:2000', 'request_date' => 'required|date_format:Y-m-d',
+            'customer_email' => ['nullable', 'email:rfc', 'max:254', 'not_regex:/[\r\n]/'],
             'website' => 'nullable|prohibited',
             'items' => 'required|array|min:1|max:20',
             'items.*' => 'required|array:unit_name,unit_type,qty,existing_id,photo1,photo2,caption1,caption2,remove2',

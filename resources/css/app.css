@@ -1,8 +1,56 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-[x-cloak]{display:none!important}
-@layer base { body{@apply bg-mist text-ink antialiased} h1,h2,h3{@apply tracking-tight} input,select,textarea{@apply w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-ink outline-none transition focus:border-navy focus:ring-2 focus:ring-navy/10} label{@apply text-sm font-semibold text-slate-700} button,a,input,select,textarea{-webkit-tap-highlight-color:transparent} button:focus-visible,a:focus-visible{@apply outline outline-2 outline-offset-4 outline-navy} }
-@layer components { .btn{@apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-navy px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#203e6a] disabled:cursor-wait disabled:opacity-60} .btn-light{@apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-navy transition hover:bg-slate-50} .card{@apply rounded-2xl border border-slate-200/80 bg-white shadow-[0_4px_24px_-16px_rgba(18,40,76,0.25)]} .eyebrow{@apply text-xs font-bold uppercase tracking-[.2em] text-slate-500} .field{@apply flex flex-col gap-2} .badge{@apply inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600} }
-.brand-logo{width:142px;height:76px;object-fit:contain}.hero-grid{background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:46px 46px}.step-active{background:#12284c;color:white;border-color:#12284c}.part-graphic{transform:rotate(-18deg);filter:drop-shadow(0 35px 25px #0005)}
-@media(prefers-reduced-motion:no-preference){.enter{animation:enter .6s ease-out both}@keyframes enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}}
+
+[x-cloak] { display: none !important; }
+
+@layer base {
+    body { @apply bg-mist text-ink antialiased; }
+    h1, h2, h3 { @apply tracking-tight; }
+    input, select, textarea {
+        @apply w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3.5 py-3 text-base text-ink outline-none transition focus:border-navy focus:ring-2 focus:ring-navy/15;
+    }
+    label { @apply text-sm font-semibold text-slate-700; }
+    button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, a:focus-visible { @apply outline outline-2 outline-offset-4 outline-navy; }
+}
+
+@layer components {
+    .site-shell { @apply mx-auto w-full max-w-7xl px-4 sm:px-8; }
+    .site-header { @apply border-b border-slate-200 border-t-[3px] border-t-navy bg-white; }
+    .skip-link { @apply sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3; }
+    .brand-link { @apply block shrink-0; }
+    .brand-frame { @apply relative block h-[87px] w-[136px] overflow-hidden sm:h-[132px] sm:w-[218px]; }
+    .brand-logo { @apply absolute h-auto max-w-none; width: 145%; left: -21%; top: -13%; }
+    .nav-link { @apply inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-navy hover:bg-slate-100 sm:px-3 sm:text-sm; }
+    .nav-link[aria-current="page"] { @apply bg-blue-50; }
+    .nav-link-outline { @apply border border-slate-200 px-3 sm:px-4; }
+    .btn { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-navy px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-[#203e6a] disabled:cursor-not-allowed disabled:opacity-60; }
+    .btn-light { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-3 text-center text-sm font-semibold text-navy transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60; }
+    .card { @apply min-w-0 rounded-xl border border-slate-200 bg-white shadow-[0_5px_18px_-15px_rgba(18,40,76,0.32)]; }
+    .eyebrow { @apply text-xs font-bold uppercase tracking-[.14em] text-slate-600; }
+    .field { @apply flex min-w-0 flex-col gap-2; }
+    .badge { @apply inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700; }
+    .home-guide { background: linear-gradient(140deg, #132c50, #1d4166); }
+    .guide-number { @apply grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-sm font-semibold text-white; }
+    .form-step { @apply flex min-w-0 flex-col items-center gap-1 rounded-xl border px-1 py-3 text-center sm:flex-row sm:gap-3 sm:px-4 sm:text-left; }
+    .form-actions { @apply sticky bottom-0 z-10 mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-mist/95 py-3 backdrop-blur; padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
+}
+
+@layer components {
+    .request-row { @apply gap-3 px-4 py-4 sm:px-5; }
+    article.request-row { @apply grid grid-cols-3 items-start border-t border-slate-200 text-sm transition hover:bg-slate-50; }
+    .request-row:first-child { @apply border-t-0; }
+    .request-label { @apply mb-1 block text-xs font-semibold text-slate-600 lg:sr-only; }
+}
+
+@media (max-width: 1023px) {
+    article.request-row > :nth-child(-n+2) { grid-column: 1 / -1; }
+    article.request-row > a:last-child { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+    .request-columns, article.request-columns {
+        grid-template-columns: minmax(9rem, 1.25fr) minmax(8rem, 1.65fr) repeat(3, minmax(4rem, .7fr)) 5rem;
+        align-items: center;
+    }
+}
